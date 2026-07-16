@@ -1,0 +1,24 @@
+{
+    "schema_version":  1,
+    "name":  "Appeal_SDL2_Network",
+    "version":  "1.0.0-beta.1",
+    "module":  "Network",
+    "platforms":  [
+                      "windows-x64",
+                      "linux-x64"
+                  ],
+    "artifacts":  {
+                      "windows":  "Appeal_SDL2_Network.dll",
+                      "linux":  "Appeal_SDL2_Network.so"
+                  },
+    "runtime_dependencies":  {
+                                 "windows":  [
+                                                 "SDL2.dll",
+                                                 "SDL2_net.dll"
+                                             ],
+                                 "linux_debian":  [
+                                                      "libsdl2-2.0-0",
+                                                      "libsdl2-net-2.0-0"
+                                                  ]
+                             }
+}
