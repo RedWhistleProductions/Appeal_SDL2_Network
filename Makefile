@@ -2,8 +2,8 @@ PLUGIN_NAME := Appeal_SDL2_Network
 SRC_DIR := src
 OBJ_ROOT := obj
 CXX ?= g++
-CXXFLAGS ?= -std=c++17 -Wall
-LDFLAGS ?= -shared
+CXXFLAGS ?= -std=c++17 -Wall -pthread
+LDFLAGS ?= -shared -pthread
 
 ifeq ($(OS),Windows_NT)
   PLATFORM := windows
