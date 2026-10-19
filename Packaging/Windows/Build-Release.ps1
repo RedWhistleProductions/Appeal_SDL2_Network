@@ -27,6 +27,13 @@ foreach($Required in $Plugin,$SDL,$SDLNet) {
     }
 }
 
+# Validate cleanup targets before removing previous release outputs.
+$ReleasePath = [IO.Path]::GetFullPath($Release).TrimEnd('\') + '\'
+foreach($Target in @($Stage, $Archive)) {
+    if(-not [IO.Path]::GetFullPath($Target).StartsWith($ReleasePath, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Release output escapes the release directory: $Target"
+    }
+}
 if(Test-Path -LiteralPath $Stage) {
     Remove-Item -LiteralPath $Stage -Recurse -Force
 }
@@ -34,10 +41,11 @@ if(Test-Path -LiteralPath $Archive) {
     Remove-Item -LiteralPath $Archive -Force
 }
 
-$Destination = Join-Path $Stage 'Resources\Modules\Network\Appeal_SDL2_Network'
+$Destination = Join-Path $Stage 'Resources\Modules\Appeal_Module_Network\Appeal_SDL2_Network'
 New-Item -ItemType Directory -Path $Destination -Force | Out-Null
 
-Copy-Item -LiteralPath $Plugin,$SDL,$SDLNet -Destination $Destination
+Copy-Item -LiteralPath $Plugin -Destination $Destination
+Copy-Item -LiteralPath $SDL,$SDLNet -Destination $Stage
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'plugin.json') -Destination $Destination
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'LICENSE') -Destination $Stage
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'VERSION') -Destination $Stage

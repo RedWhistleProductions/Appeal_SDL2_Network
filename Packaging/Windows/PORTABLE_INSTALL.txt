@@ -5,6 +5,9 @@ Appeal SDL2 Network Plugin 1.0.0-beta.2
 3. Allow the Resources folder in this archive to merge with Appeal's existing
    Resources folder.
 
-The plugin and its SDL runtime dependencies are installed under:
+The plugin is installed under:
 
-Resources\Modules\Network\Appeal_SDL2_Network
+Resources\Modules\Appeal_Module_Network\Appeal_SDL2_Network
+
+SDL2.dll and SDL2_net.dll are placed beside Appeal.exe.
+Select the plugin using: Add_Dynamic_Module Network Appeal_SDL2_Network

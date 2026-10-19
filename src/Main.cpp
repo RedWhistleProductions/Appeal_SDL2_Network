@@ -19,6 +19,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "File_IO.h"
 
 struct Endpoint
 {
@@ -51,6 +52,7 @@ std::atomic<bool> DEBUG(false);
 std::atomic<bool> Server_Running(false);
 bool Network_Ready = false;
 std::string Resources = "./Resources";
+std::string HTML_Path = "./Resources/Network/HTML";
 
 std::mutex Network_Mutex;
 std::mutex Config_Mutex;
@@ -399,12 +401,29 @@ bool Process_HTTP(Server_Connection &Connection)
         return false;
     }
 
-    const std::string Body =
-        "<!doctype html><html><head><title>Appeal</title></head>"
-        "<body><h1>Appeal Server</h1>"
-        "<p>This server supports Appeal, Chat, Echo, and HTTP connections.</p>"
-        "<p>Appeal downloads will be published here.</p>"
-        "</body></html>";
+    File_IO Page;
+    {
+        std::lock_guard<std::mutex> Lock(Config_Mutex);
+        Page.Path = HTML_Path;
+    }
+    if(!Page.Path.empty() && Page.Path.back() != '/' && Page.Path.back() != '\\')
+    {
+        Page.Path += '/';
+    }
+    Page.File = "index.html";
+    std::string Body;
+    if(!Page.Open())
+    {
+        Send_All(Connection.Socket,
+            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        return false;
+    }
+    if(!Page.Read_All(Body))
+    {
+        Send_All(Connection.Socket,
+            "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        return false;
+    }
 
     const std::string Response =
         "HTTP/1.1 200 OK\r\n"
@@ -575,7 +594,14 @@ extern "C" void Debug(bool Enable)
 
 extern "C" void Set_Paths(std::string Path)
 {
+    std::lock_guard<std::mutex> Lock(Config_Mutex);
     Resources = Path;
+}
+
+extern "C" void Set_HTML_Path(std::string Path)
+{
+    std::lock_guard<std::mutex> Lock(Config_Mutex);
+    HTML_Path = Path;
 }
 
 extern "C" void Configure(std::string Type, std::string Host, int Port)
