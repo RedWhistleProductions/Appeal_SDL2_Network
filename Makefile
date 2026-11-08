@@ -23,6 +23,13 @@ else
   LDLIBS += $(shell $(SDL2_CONFIG) --libs) -lSDL2_net
 endif
 
+MBEDTLS_ROOT ?= .deps/mbedtls
+CPPFLAGS += -I$(MBEDTLS_ROOT)/source/include
+LDFLAGS += -L$(MBEDTLS_ROOT)/lib/$(PLATFORM)
+LDLIBS += -lmbedtls -lmbedx509 -lmbedcrypto
+ifeq ($(OS),Windows_NT)
+ LDLIBS += -lws2_32 -lbcrypt
+endif
 OBJ_DIR := $(OBJ_ROOT)/$(PLATFORM)
 SRCS := $(wildcard $(SRC_DIR)/*.cpp)
 OBJS := $(patsubst $(SRC_DIR)/%.cpp,$(OBJ_DIR)/%.o,$(SRCS))
@@ -41,7 +48,7 @@ endif
 $(TARGET): $(OBJS)
 	$(CXX) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
-$(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp
+$(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp $(wildcard src/*.h)
 	@mkdir -p $(OBJ_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 

@@ -20,6 +20,9 @@
 #include <thread>
 #include <vector>
 #include "File_IO.h"
+#include "HTTPS_Server.h"
+#include <functional>
+#include <memory>
 
 struct Endpoint
 {
@@ -53,9 +56,14 @@ std::atomic<bool> Server_Running(false);
 bool Network_Ready = false;
 std::string Resources = "./Resources";
 std::string HTML_Path = "./Resources/Network/HTML";
+std::string TLS_Certificate,TLS_Private_Key,Network_Error;
+std::unique_ptr<HTTPS_Server> HTTPS;
+
 
 std::mutex Network_Mutex;
 std::mutex Config_Mutex;
+void Network_Failure(const std::string &error){std::lock_guard<std::mutex> lock(Config_Mutex);Network_Error=error;}
+
 std::mutex Client_Mutex;
 
 std::map<std::string, Endpoint> Endpoints = {
@@ -268,6 +276,7 @@ void Rebuild_Server_Socket_Set()
 
 void Close_Server_State()
 {
+    HTTPS.reset();
     for(auto &Item : Server_Connections)
     {
         if(Item.second.Socket != nullptr)
@@ -293,6 +302,7 @@ void Close_Server_State()
     }
 }
 
+std::string HTTPS_Response(const std::string &request);
 bool Open_Server_Listeners()
 {
     std::map<std::string, Endpoint> Configured;
@@ -302,10 +312,22 @@ bool Open_Server_Listeners()
     }
 
     std::set<int> Opened_Ports;
+    auto secure=Configured.find("HTTPS");
+    if(secure!=Configured.end()){
+        std::string certificate,key;
+        {std::lock_guard<std::mutex> lock(Config_Mutex);certificate=TLS_Certificate;key=TLS_Private_Key;}
+        if(certificate.empty() || key.empty()){Network_Failure("Configure TLS certificate and private key before enabling HTTPS");return false;}
+        try {
+            HTTPS=std::make_unique<HTTPS_Server>();HTTPS->Credentials(certificate,key);
+            HTTPS->Start(secure->second.Host,secure->second.Port,HTTPS_Response,Log);
+            Opened_Ports.insert(secure->second.Port);
+        }catch(const std::exception &error){Network_Failure(error.what());HTTPS.reset();return false;}
+    }
     for(const auto &Item : Configured)
     {
         const std::string &Type = Item.first;
         const int Port = Item.second.Port;
+        if(Type=="HTTPS")continue;
         if(Port < 1 || Port > 65535)
         {
             Log("Network ignored invalid " + Type + " port: " + std::to_string(Port));
@@ -339,7 +361,7 @@ bool Open_Server_Listeners()
     }
 
     Rebuild_Server_Socket_Set();
-    return !Server_Listeners.empty();
+    return !Server_Listeners.empty() || HTTPS!=nullptr;
 }
 
 void Broadcast_Chat(const std::string &Message)
@@ -364,7 +386,7 @@ bool Complete_HTTP_Request(const std::string &Buffer)
            Buffer.find("\n\n") != std::string::npos;
 }
 
-bool Process_HTTP(Server_Connection &Connection)
+bool Process_HTTP(Server_Connection &Connection,const std::function<void(const std::string&)> &reply)
 {
     if(!Complete_HTTP_Request(Connection.Buffer))
     {
@@ -380,12 +402,12 @@ bool Process_HTTP(Server_Connection &Connection)
         Endpoint Target;
         if(Requested_Type != "HTTP" && Get_Endpoint(Requested_Type, Target))
         {
-            Send_All(Connection.Socket,
+            reply(
                 "Port " + Requested_Type + " " + std::to_string(Target.Port) + "\n");
         }
         else
         {
-            Send_All(Connection.Socket, "Error Unknown_Type\n");
+            reply( "Error Unknown_Type\n");
         }
         return false;
     }
@@ -394,7 +416,7 @@ bool Process_HTTP(Server_Connection &Connection)
     const bool Is_POST = First_Line.rfind("POST ", 0) == 0;
     if(!Is_GET && !Is_POST)
     {
-        Send_All(Connection.Socket,
+        reply(
             "HTTP/1.1 400 Bad Request\r\n"
             "Content-Length: 0\r\n"
             "Connection: close\r\n\r\n");
@@ -414,13 +436,13 @@ bool Process_HTTP(Server_Connection &Connection)
     std::string Body;
     if(!Page.Open())
     {
-        Send_All(Connection.Socket,
+        reply(
             "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         return false;
     }
     if(!Page.Read_All(Body))
     {
-        Send_All(Connection.Socket,
+        reply(
             "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         return false;
     }
@@ -430,8 +452,14 @@ bool Process_HTTP(Server_Connection &Connection)
         "Content-Type: text/html; charset=utf-8\r\n"
         "Content-Length: " + std::to_string(Body.size()) + "\r\n"
         "Connection: close\r\n\r\n" + Body;
-    Send_All(Connection.Socket, Response);
+    reply( Response);
     return false;
+}
+
+std::string HTTPS_Response(const std::string &request)
+{
+    Server_Connection connection{nullptr,"HTTPS",request};std::string response;
+    Process_HTTP(connection,[&](const std::string &value){response=value;});return response;
 }
 
 bool Process_Server_Data(Server_Connection &Connection, const char *Data, int Size)
@@ -450,7 +478,7 @@ bool Process_Server_Data(Server_Connection &Connection, const char *Data, int Si
     if(Connection.Type == "HTTP")
     {
         Connection.Buffer.append(Message);
-        return Process_HTTP(Connection);
+        return Process_HTTP(Connection,[&](const std::string &response){Send_All(Connection.Socket,response);});
     }
     if(Connection.Type == "APPEAL")
     {
@@ -529,6 +557,7 @@ void Run_Server()
 {
     while(Server_Running.load())
     {
+        if(HTTPS)HTTPS->Poll();
         if(Server_Socket_Set == nullptr)
         {
             SDL_Delay(10);
@@ -618,6 +647,21 @@ extern "C" void Configure(std::string Type, std::string Host, int Port)
     Log("Network configured " + Type + " as " + Host + ":" + std::to_string(Port));
 }
 
+extern "C" bool Configure_TLS(std::string certificate,std::string private_key)
+{
+    if(Server_Running.load()){Network_Failure("Stop the server before changing TLS credentials");return false;}
+    try {
+        HTTPS_Server check;check.Credentials(certificate,private_key);
+        std::lock_guard<std::mutex> lock(Config_Mutex);TLS_Certificate=std::move(certificate);TLS_Private_Key=std::move(private_key);Network_Error.clear();return true;
+    }catch(const std::exception &error){std::lock_guard<std::mutex> lock(Config_Mutex);TLS_Certificate.clear();TLS_Private_Key.clear();Network_Error=error.what();return false;}
+}
+extern "C" void Disable(std::string type)
+{
+    std::lock_guard<std::mutex> lock(Config_Mutex);Endpoints.erase(Upper(type));
+}
+extern "C" std::string Last_Error(){std::lock_guard<std::mutex> lock(Config_Mutex);return Network_Error;}
+extern "C" bool Is_Server_Running(){return Server_Running.load();}
+
 extern "C" void Server()
 {
     if(!Ensure_Network())
@@ -626,6 +670,7 @@ extern "C" void Server()
     }
 
     Stop_Generic_Server();
+    Network_Failure("");
     if(!Open_Server_Listeners())
     {
         Log("Network server did not open any listeners");
