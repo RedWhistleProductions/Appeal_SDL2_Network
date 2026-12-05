@@ -7,7 +7,7 @@ Appeal SDL2 Network Plugin 1.0.0-beta.2
 
 The plugin is installed under:
 
-Resources\Modules\Appeal_Module_Network\Appeal_SDL2_Network
+Plugins\Network\Appeal_SDL2_Network
 
 SDL2.dll and SDL2_net.dll are placed beside Appeal.exe.
 Select the plugin using: Add_Dynamic_Module Network Appeal_SDL2_Network

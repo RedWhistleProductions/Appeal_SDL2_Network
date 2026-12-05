@@ -1,0 +1,7 @@
+{
+  "schema": "appeal.package.v1",
+  "id": "Appeal_SDL2_Network",
+  "type": "Plugin",
+  "module": "Network",
+  "version": "1.0.0-beta.2"
+}

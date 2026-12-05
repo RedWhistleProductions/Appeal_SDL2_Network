@@ -20,13 +20,13 @@ UninstallDisplayName=Appeal SDL2 Network Plugin
 LicenseFile=..\..\LICENSE
 
 [Files]
-Source: "..\..\Appeal_SDL2_Network.dll"; DestDir: "{code:GetAppealResources}\Modules\Appeal_Module_Network\Appeal_SDL2_Network"; Flags: ignoreversion
-Source: "..\..\plugin.json"; DestDir: "{code:GetAppealResources}\Modules\Appeal_Module_Network\Appeal_SDL2_Network"; Flags: ignoreversion
+Source: "..\..\Appeal_SDL2_Network.dll"; DestDir: "{code:GetAppealResources}\Plugins\Network\Appeal_SDL2_Network"; Flags: ignoreversion
+Source: "..\..\plugin.json"; DestDir: "{code:GetAppealResources}\Plugins\Network\Appeal_SDL2_Network"; Flags: ignoreversion
 Source: "..\..\.deps\windows-x64\bin\SDL2.dll"; DestDir: "{code:GetAppealDirectory}"; Flags: sharedfile
 Source: "..\..\.deps\windows-x64\bin\SDL2_net.dll"; DestDir: "{code:GetAppealDirectory}"; Flags: sharedfile
 
 [Dirs]
-Name: "{code:GetAppealResources}\Modules\Appeal_Module_Network\Appeal_SDL2_Network"
+Name: "{code:GetAppealResources}\Plugins\Network\Appeal_SDL2_Network"
 
 [Code]
 var

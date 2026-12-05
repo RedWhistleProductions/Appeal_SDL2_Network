@@ -41,7 +41,7 @@ remain future work.
 
 ## Windows build dependencies
 
-Clone this plugin into `Resources/Modules/Appeal_Module_Network/Appeal_SDL2_Network`.
+Clone this plugin into `Plugins/Network/Appeal_SDL2_Network`.
 From the plugin folder, run:
 
 ```powershell

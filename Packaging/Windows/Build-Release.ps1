@@ -41,7 +41,7 @@ if(Test-Path -LiteralPath $Archive) {
     Remove-Item -LiteralPath $Archive -Force
 }
 
-$Destination = Join-Path $Stage 'Resources\Modules\Appeal_Module_Network\Appeal_SDL2_Network'
+$Destination = Join-Path $Stage 'Plugins\Network\Appeal_SDL2_Network'
 New-Item -ItemType Directory -Path $Destination -Force | Out-Null
 
 Copy-Item -LiteralPath $Plugin -Destination $Destination
