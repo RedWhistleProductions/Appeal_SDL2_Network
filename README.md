@@ -92,3 +92,6 @@ The resulting ZIP can be extracted directly into the folder containing
 This repository was separated from the Appeal beta development tree. Its build and installer configuration will be modernized before the first standalone release.
 
 Generated binaries and intermediate objects are intentionally excluded from version control.
+
+## Multiplayer Game transport
+The versioned localhost/LAN Game API supports server-owned client identity, framed input/update messages, bounded queues and explicit named script publishing. See the Network Module Docs/Multiplayer.md. No remote script execution is enabled.

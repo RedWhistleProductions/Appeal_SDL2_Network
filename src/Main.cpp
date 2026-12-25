@@ -1,3 +1,5 @@
+#include "LAN_Utilities.h"
+#include "Game_Session.h"
 #ifdef __MINGW32__
 #include "SDL2/SDL.h"
 #include "SDL2/SDL_net.h"
@@ -597,6 +599,8 @@ extern "C" void Constructor()
 
 extern "C" void Destructor()
 {
+    LAN::game.Close();
+    LAN::Stop();
     Stop_Generic_Server();
 
     {
@@ -809,3 +813,95 @@ extern "C" void Download(std::string Remote, std::string Local)
     }
     Send("APPEAL", "Download " + Remote + " " + Local);
 }
+
+// Responsive utility APIs. Every operation owns its worker and can be cancelled.
+extern "C" int Utilities_Version(){return 1;}
+extern "C" bool Share_Start(std::string folder,int port,std::string code){return Ensure_Network()&&LAN::share.Start(folder,port,code);}
+extern "C" void Share_Stop(){LAN::share.Stop();}
+extern "C" std::string Share_Value(std::string field){if(field=="Folder")return LAN::share.job.busy.load()?LAN::share.root.generic_u8string():std::string();return LAN::share.job.Value(field);}
+extern "C" bool Remote_List(std::string host,int port,std::string code,std::string path){return Ensure_Network()&&LAN::remote.List(host,port,code,path);}
+extern "C" bool Remote_Download(std::string host,int port,std::string code,std::string path,std::string destination){return Ensure_Network()&&LAN::remote.Download(host,port,code,path,destination);}
+extern "C" void Remote_Cancel(){LAN::remote.job.Stop();LAN::remote.job.Set("CANCELLED","Operation cancelled");}
+extern "C" std::string Remote_Value(std::string field){return LAN::remote.job.Value(field);}
+extern "C" std::string Remote_Items(){return LAN::remote.Items();}
+extern "C" std::string Remote_Entry(int index,std::string field){return LAN::remote.EntryValue(index,field);}
+extern "C" std::string Remote_Directory(){return LAN::remote.Directory(false);}
+extern "C" std::string Remote_Parent(){return LAN::remote.Directory(true);}
+extern "C" void Chat_Close(){LAN::chat.Close();LAN::room.Stop();}
+extern "C" bool Chat_Host(int port,std::string user){
+ Chat_Close();if(!Ensure_Network())return false;
+ if(!LAN::room.Start(port)){LAN::chat.job.Set("ERROR",LAN::room.job.Value("Status"));return false;}
+ if(!LAN::chat.Join("127.0.0.1",port,user)){LAN::room.Stop();return false;}return true;
+}
+extern "C" bool Chat_Join(std::string host,int port,std::string user){Chat_Close();return Ensure_Network()&&LAN::chat.Join(host,port,user);}
+extern "C" bool Chat_Send(std::string text){return LAN::chat.Send(text);}
+extern "C" std::string Chat_Value(std::string field){return LAN::chat.job.Value(field);}
+extern "C" std::string Chat_Log(){return LAN::chat.Log();}
+
+// Game transport is independent of legacy HTTP/echo/chat/file sharing.
+extern "C" int Game_Version(){return 1;}
+extern "C" bool Game_Host(int port,std::string code){return Ensure_Network()&&LAN::game.Host(port,code);}
+extern "C" bool Game_Join(std::string host,int port,std::string code){return Ensure_Network()&&LAN::game.Join(host,port,code);}
+extern "C" bool Game_Poll(){return LAN::game.Poll();}
+extern "C" bool Game_Wait(int ms){return LAN::game.Wait(ms);}
+// Discover local interface addresses without making any external requests.
+// A UDP connect only selects the local default-route interface; no data is sent.
+// The list also includes other usable IPv4s, since a machine may have multiple LANs.
+static std::vector<std::string> Game_Local_IPv4(){
+    std::vector<std::string> addresses;
+    auto format=[](in_addr addr){
+        uint32_t h=ntohl(addr.s_addr);
+        unsigned first=h>>24, second=(h>>16)&255;
+        if(first==0||first==127||first>=224||(first==169&&second==254))return std::string{};
+        char text[INET_ADDRSTRLEN]{};
+        return inet_ntop(AF_INET,&addr,text,sizeof(text)) ? std::string(text) : std::string{};
+    };
+    auto add=[&](std::string ip){
+        if(!ip.empty()&&std::find(addresses.begin(),addresses.end(),ip)==addresses.end())addresses.push_back(std::move(ip));
+    };
+    if(!Ensure_Network())return {"127.0.0.1"};
+    // RFC 5737 documentation address: no packets are sent by this route lookup.
+    LAN::Socket probe=::socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
+    if(probe!=LAN::Invalid){
+        sockaddr_in destination{};destination.sin_family=AF_INET;destination.sin_port=htons(9);
+        inet_pton(AF_INET,"192.0.2.1",&destination.sin_addr);
+        if(connect(probe,reinterpret_cast<sockaddr*>(&destination),sizeof(destination))==0){
+            sockaddr_in local{};
+#ifdef _WIN32
+            int size=sizeof(local);
+#else
+            socklen_t size=sizeof(local);
+#endif
+            if(getsockname(probe,reinterpret_cast<sockaddr*>(&local),&size)==0)add(format(local.sin_addr));
+        }
+        LAN::Close(probe);
+    }
+    IPaddress interfaces[128]{};
+    int count=SDLNet_GetLocalAddresses(interfaces,128);
+    for(int i=0;i<std::min(count,128);++i){
+        in_addr address{};address.s_addr=interfaces[i].host;add(format(address));
+    }
+    if(addresses.empty())addresses.push_back("127.0.0.1");
+    return addresses;
+}
+extern "C" std::string Game_Value(std::string field){
+    if(field=="Local_IP"||field=="Local_IPs"||field=="Server_Endpoint"||field=="Server_Endpoints"){
+        const auto ips=Game_Local_IPv4();
+        const bool endpoint=field=="Server_Endpoint"||field=="Server_Endpoints";
+        const std::string port=endpoint?LAN::game.Value("Server_Port"):"";
+        if(endpoint&&port.empty())return "";
+        if(field=="Local_IP"||field=="Server_Endpoint")return ips.front()+(endpoint?":"+port:"");
+        std::string result;
+        for(const auto &ip:ips){if(!result.empty())result+=", ";result+=ip+(endpoint?":"+port:"");}
+        return result;
+    }
+    return LAN::game.Value(field);
+}
+extern "C" bool Game_Send_Input(std::string payload){return LAN::game.Input(payload);}
+extern "C" bool Game_Send_Update(int id,std::string payload){return LAN::game.Update(id,payload);}
+extern "C" int Game_Broadcast(std::string payload){return LAN::game.Broadcast(payload);}
+extern "C" bool Game_Kick(int id){return LAN::game.Kick(id);}
+extern "C" void Game_Close(){LAN::game.Close();}
+extern "C" bool Game_Publish_Script(std::string name,std::string path){return LAN::game.Publish(name,path);}
+extern "C" bool Game_Request_Script(std::string name){return LAN::game.Request(name);}
+extern "C" bool Game_Save_Script(std::string path){return LAN::game.Save(path);}
