@@ -271,7 +271,7 @@ inline fs::path Contained(const fs::path &root, const std::string &relative) {
     auto rel = canonical.lexically_relative(root);
     if (rel.empty() && canonical != root)
         throw std::runtime_error("Path is outside shared folder");
-    for (auto &p : rel)
+    for (const auto &p : rel)
         if (p == "..")
             throw std::runtime_error("Path is outside shared folder");
     return canonical;
